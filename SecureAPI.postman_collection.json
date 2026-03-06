@@ -1,0 +1,232 @@
+{
+  "info": {
+    "name": "REST API — JWT Auth + RBAC + Tasks",
+    "description": "## How to Use\n1. Run **Login** (or Register) first\n2. The test script automatically saves `{{token}}` to Collection Variables\n3. All other requests use `{{token}}` via the Authorization header\n\n## Roles\n- `user` → can only manage their own tasks\n- `admin` → can also access `/admin/*` endpoints",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:5000/api/v1" },
+    { "key": "token",    "value": "paste_token_here_or_run_login_first" },
+    { "key": "task_id",  "value": "" },
+    { "key": "user_id",  "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/register",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"alice\",\n  \"email\": \"alice@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "description": "Creates a new user with role='user' by default.\n\nExpected response: 201 Created\n```json\n{ \"message\": \"Account created.\", \"token\": \"...\", \"user\": {...} }\n```"
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "// Auto-save token to collection variable after login",
+                  "const res = pm.response.json();",
+                  "if (res.token) {",
+                  "  pm.collectionVariables.set('token', res.token);",
+                  "  console.log('✅ Token saved automatically');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"alice@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "description": "Logs in and returns a JWT token.\nThe test script auto-saves the token to {{token}}.\n\nExpected response: 200 OK"
+          }
+        },
+        {
+          "name": "Login as Admin",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.token) pm.collectionVariables.set('token', res.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"Admin@123456\"\n}"
+            },
+            "description": "Login using the default seeded admin account.\nUse this to test admin-only routes."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Tasks (requires login)",
+      "item": [
+        {
+          "name": "Get All Tasks",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/tasks",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "description": "Returns all tasks owned by the logged-in user.\n\nExpected: 200 OK + array of tasks"
+          }
+        },
+        {
+          "name": "Create Task",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.task) pm.collectionVariables.set('task_id', res.task.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/tasks",
+            "header": [
+              { "key": "Authorization",  "value": "Bearer {{token}}" },
+              { "key": "Content-Type",   "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Learn JWT authentication\",\n  \"description\": \"Understand how token-based auth works\",\n  \"status\": \"in_progress\"\n}"
+            },
+            "description": "Creates a new task. title is required.\nstatus options: pending | in_progress | done\n\nExpected: 201 Created"
+          }
+        },
+        {
+          "name": "Get Single Task",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/tasks/{{task_id}}",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "description": "Fetches one task by ID. Returns 404 if not found or not owned by user."
+          }
+        },
+        {
+          "name": "Update Task",
+          "request": {
+            "method": "PUT",
+            "url": "{{base_url}}/tasks/{{task_id}}",
+            "header": [
+              { "key": "Authorization",  "value": "Bearer {{token}}" },
+              { "key": "Content-Type",   "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"done\",\n  \"title\": \"Learn JWT authentication ✅\"\n}"
+            },
+            "description": "Updates a task. Only send the fields you want to change.\n\nExpected: 200 OK"
+          }
+        },
+        {
+          "name": "Delete Task",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/tasks/{{task_id}}",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "description": "Permanently deletes the task.\n\nExpected: 200 OK"
+          }
+        },
+        {
+          "name": "Create Task — Missing Title (400 test)",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/tasks",
+            "header": [
+              { "key": "Authorization",  "value": "Bearer {{token}}" },
+              { "key": "Content-Type",   "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"This should fail — no title\"\n}"
+            },
+            "description": "Should return 400 Bad Request because title is missing."
+          }
+        },
+        {
+          "name": "Get Tasks — No Token (401 test)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/tasks",
+            "description": "No Authorization header → should return 401 Unauthorized."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Admin (admin role only)",
+      "item": [
+        {
+          "name": "Get All Users",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/users",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "description": "Returns all registered users.\nRequires admin role → returns 403 for regular users."
+          }
+        },
+        {
+          "name": "Change User Role",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/admin/users/{{user_id}}/role",
+            "header": [
+              { "key": "Authorization",  "value": "Bearer {{token}}" },
+              { "key": "Content-Type",   "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"admin\"\n}"
+            },
+            "description": "Promotes or demotes a user.\nSet {{user_id}} to a real user ID from Get All Users."
+          }
+        },
+        {
+          "name": "Delete User",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/admin/users/{{user_id}}",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "description": "Deletes a user and all their tasks (CASCADE)."
+          }
+        },
+        {
+          "name": "Get Users as Regular User (403 test)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/admin/users",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "description": "Login as a regular user first, then run this.\nShould return 403 Forbidden."
+          }
+        }
+      ]
+    }
+  ]
+}
